@@ -59,7 +59,7 @@ secretenv exec my-app:SAMPLE_SECRET -- curl \
 
 `KEY` selects Global; `PROJECT:KEY` selects a project. Both inject the child env variable `KEY`. Add multiple references before `--`. Use `{KEY}` to insert a value into an argument. Selected values are redacted from stdout and stderr.
 
-Each secret has an optional description in the editor for API endpoints, auth format and usage rules. `list` names those refs under `descriptions`, and agents print one with `secretenv describe REF`.
+Each secret has an optional description in the editor for API endpoints, auth format and usage rules. `list` shows short descriptions inline; for a longer one it adds the command that prints it as `read_first`, for example `secretenv describe REF`.
 
 `secretenv install [bash|zsh]` prints optional hook setup to load project variables by folder. It changes no files. Global never auto-injects.
 

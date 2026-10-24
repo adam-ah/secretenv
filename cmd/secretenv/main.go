@@ -21,7 +21,7 @@ var helpText = `secretenv — store secrets, inject them into commands, and reda
 
 AGENT WORKFLOW · use only these commands · REF is KEY (Global) or PROJECT:KEY
 1. secretenv list --here        Refs for Global and folders matching the current path
-2. secretenv describe REF       Read first when list shows REF under "descriptions"
+2. secretenv describe REF       Run it first when list gives REF a "read_first"
 3. secretenv exec REF... -- PROGRAM [ARGS]
 
 ` + envExampleTitle + " · " + sampleExamples.envDescription() + "\n" +

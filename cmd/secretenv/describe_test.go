@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,7 +16,10 @@ func TestDescribeCommand(t *testing.T) {
 			Env:          map[string]string{"CONTEXT_DEV_API_KEY": "ctx-private-fixture"},
 			Descriptions: map[string]string{"CONTEXT_DEV_API_KEY": "Auth: Authorization: Bearer $CONTEXT_DEV_API_KEY\nPasted by mistake: ctx-private-fixture"},
 		},
-		Projects: map[string]Project{"app": {Env: map[string]string{"TOKEN": "app-private-fixture"}}},
+		Projects: map[string]Project{
+			"app":   {Env: map[string]string{"TOKEN": "app-private-fixture"}},
+			"other": {Env: map[string]string{"NOTES": "other-private-fixture", "SHORT": "short-private-fixture"}, Descriptions: map[string]string{"NOTES": strings.Repeat("GET /search?q=a&limit=5\n", 13), "SHORT": "GET /search?q=a&limit=5"}},
+		},
 	})
 	output, err := captureOutput(t, func() error { return run([]string{"describe", "CONTEXT_DEV_API_KEY"}) })
 	if err != nil || !strings.Contains(output, "Bearer $CONTEXT_DEV_API_KEY\nPasted by mistake: [REDACTED]\n") || strings.Contains(output, "ctx-private-fixture") {
@@ -27,8 +32,29 @@ func TestDescribeCommand(t *testing.T) {
 		}
 	}
 	output, err = captureOutput(t, func() error { return listSecrets(nil) })
-	if err != nil || !strings.Contains(output, `"descriptions":["CONTEXT_DEV_API_KEY"]`) || strings.Count(output, `"descriptions"`) != 1 || strings.Contains(output, "Bearer") {
-		t.Fatalf("list must name described refs without printing descriptions: %s %v", output, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type secret struct {
+		Ref         string `json:"ref"`
+		Description string `json:"description"`
+		ReadFirst   string `json:"read_first"`
+	}
+	type group struct {
+		Project string   `json:"project"`
+		Secrets []secret `json:"secrets"`
+	}
+	var got []group
+	if err := json.Unmarshal([]byte(output), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []group{
+		{"Global", []secret{{Ref: "CONTEXT_DEV_API_KEY", Description: "Auth: Authorization: Bearer $CONTEXT_DEV_API_KEY\nPasted by mistake: [REDACTED]"}}},
+		{"app", []secret{{Ref: "app:TOKEN"}}},
+		{"other", []secret{{Ref: "other:NOTES", ReadFirst: "secretenv describe other:NOTES"}, {Ref: "other:SHORT", Description: "GET /search?q=a&limit=5"}}},
+	}
+	if !reflect.DeepEqual(got, want) || strings.Contains(output, "private-fixture") || !strings.Contains(output, "q=a&limit") || !strings.Contains(output, "\n  {") {
+		t.Fatalf("list must group indented refs by project, inline short descriptions and point to describe for long ones:\n%s", output)
 	}
 }
 

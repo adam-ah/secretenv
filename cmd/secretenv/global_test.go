@@ -84,15 +84,16 @@ func TestDiscoveryReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var entries []struct {
-		Project    string   `json:"project"`
-		Scope      string   `json:"scope"`
-		References []string `json:"references"`
+	var groups []struct {
+		Project string `json:"project"`
+		Secrets []struct {
+			Ref string `json:"ref"`
+		} `json:"secrets"`
 	}
-	if err := json.Unmarshal([]byte(output), &entries); err != nil {
+	if err := json.Unmarshal([]byte(output), &groups); err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 2 || entries[0].Scope != "global" || len(entries[0].References) != 1 || entries[0].References[0] != "OPENAI_KEY" || entries[1].References[0] != cwd+":API_TOKEN" {
+	if len(groups) != 2 || groups[0].Project != "Global" || len(groups[0].Secrets) != 1 || groups[0].Secrets[0].Ref != "OPENAI_KEY" || groups[1].Secrets[0].Ref != cwd+":API_TOKEN" {
 		t.Fatalf("unexpected discovery output: %s", output)
 	}
 	if strings.Contains(output, "private-fixture") || strings.Contains(output, "other-app") {

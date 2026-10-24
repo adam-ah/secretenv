@@ -9,18 +9,37 @@ secretenv list --here
 secretenv list
 ```
 
-`--here` matches configured folder names/paths against the command's working directory. For example, `my-app` matches `/work/my-app` and its subfolders; `/work/my-app` matches that specific path and its subfolders. Global is always included, even if no folder matches. Bare `list` shows everything. Use `--project NAME` to select an exact configured name instead. Output contains names, never values:
+`--here` matches configured folder names/paths against the command's working directory. For example, `my-app` matches `/work/my-app` and its subfolders; `/work/my-app` matches that specific path and its subfolders. Global is always included, even if no folder matches. Bare `list` shows everything. Use `--project NAME` to select an exact configured name instead. Output groups refs by project and contains names, never values:
 
 ```json
 [
-  {"project":"Global","scope":"global","secrets":["OPENAI_KEY","DATABASE_URL"],"references":["OPENAI_KEY","DATABASE_URL"],"descriptions":["OPENAI_KEY"]},
-  {"project":"my-app","scope":"project","secrets":["SAMPLE_SECRET"],"references":["my-app:SAMPLE_SECRET"]}
+  {
+    "project": "Global",
+    "secrets": [
+      {
+        "ref": "DATABASE_URL",
+        "description": "Postgres for my-app; read-only role"
+      },
+      {
+        "ref": "OPENAI_KEY",
+        "read_first": "secretenv describe OPENAI_KEY"
+      }
+    ]
+  },
+  {
+    "project": "my-app",
+    "secrets": [
+      {
+        "ref": "my-app:SAMPLE_SECRET"
+      }
+    ]
+  }
 ]
 ```
 
 ### Descriptions
 
-A secret can carry a plain-text description: endpoints, auth format, examples and rules for using it. Edit it in the secret form; the wide layout shows it in the details pane. `list` names refs that have a description under `descriptions`. Print one with:
+A secret can carry a plain-text description: endpoints, auth format, examples and rules for using it. Edit it in the secret form; the wide layout shows it in the details pane. `list` shows descriptions up to 300 characters inline. For a longer one it adds the command that prints it as `read_first`:
 
 ```sh
 secretenv describe OPENAI_KEY

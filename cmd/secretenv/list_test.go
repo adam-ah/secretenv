@@ -60,11 +60,13 @@ func TestListHereMatchesFolderNamesAndPaths(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var entries []struct {
-				Scope      string   `json:"scope"`
-				References []string `json:"references"`
+			var groups []struct {
+				Project string `json:"project"`
+				Secrets []struct {
+					Ref string `json:"ref"`
+				} `json:"secrets"`
 			}
-			if err := json.Unmarshal([]byte(output), &entries); err != nil {
+			if err := json.Unmarshal([]byte(output), &groups); err != nil {
 				t.Fatal(err)
 			}
 			want := []string{"GLOBAL_TOKEN"}
@@ -72,10 +74,12 @@ func TestListHereMatchesFolderNamesAndPaths(t *testing.T) {
 				want = append(want, test.reference)
 			}
 			var got []string
-			for _, entry := range entries {
-				got = append(got, entry.References...)
+			for _, group := range groups {
+				for _, secret := range group.Secrets {
+					got = append(got, secret.Ref)
+				}
 			}
-			if len(entries) == 0 || entries[0].Scope != "global" || !reflect.DeepEqual(got, want) || strings.Contains(output, "private-fixture") {
+			if len(groups) == 0 || groups[0].Project != "Global" || !reflect.DeepEqual(got, want) || strings.Contains(output, "private-fixture") {
 				t.Fatalf("folder discovery: got %s; want references %q", output, want)
 			}
 		})

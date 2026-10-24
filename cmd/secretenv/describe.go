@@ -18,13 +18,18 @@ func describeSecret(args []string) error {
 	if err != nil {
 		return err
 	}
-	description := project.Descriptions[name]
+	description := redactedDescription(project, name)
 	if description == "" {
 		return errors.New("no description saved for this secret")
 	}
+	fmt.Println(description)
+	return nil
+}
+
+func redactedDescription(project Project, name string) string {
+	description := project.Descriptions[name]
 	if value := project.Env[name]; value != "" {
 		description = strings.ReplaceAll(description, value, "[REDACTED]")
 	}
-	fmt.Println(description)
-	return nil
+	return description
 }
