@@ -37,6 +37,20 @@ func safeLabel(s string) string {
 		return r
 	}, s)
 }
+func safeText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		if r == '\t' {
+			return ' '
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
 func fit(s string, w int) string { return ansi.Truncate(s, max(0, w), "…") }
 func fill(s string, w int) string {
 	return fit(s, w) + strings.Repeat(" ", max(0, w-lipgloss.Width(s)))
@@ -97,6 +111,8 @@ func (m workspace) footer(w int) string {
 	}
 	var hints []string
 	switch {
+	case m.confirmAction == "close-form" && m.confirmation != "":
+		hints = []string{shortcut("s", "Save"), shortcut("d", "Discard"), shortcut("esc", "Keep editing")}
 	case m.confirmation != "":
 		hints = []string{shortcut("←/→", "Choose action"), shortcut("enter", "Select action"), shortcut("esc", "Cancel")}
 	case m.form != "":
@@ -279,18 +295,46 @@ func (m workspace) detailsPane(w, h int, compact bool) string {
 	if compact {
 		return panel(w, h, false, text("REFERENCE", accent, true)+"  "+text(fit(reference, cw-11), ink, false)+"\n"+label("Value hidden"))
 	}
+	room := h
+	if m.selectedDescription() != "" {
+		room = min(h, 13)
+	}
 	lines := []string{text("SECRET DETAILS", ink, true), label("Use the name. Keep the value private."), "", text(fit(safeLabel(name), cw), accent, true), "", label("VALUE"), text("••••••••••••", muted, false), text("Hidden", accent, false), "", rule(cw), "", label("REFERENCE"), lipgloss.NewStyle().Width(cw).Foreground(ink).Render(reference)}
 
-	if h < 20 {
+	if room < 20 {
 		lines = []string{text("SECRET DETAILS", ink, true), "", text(fit(safeLabel(name), cw), accent, true), label("Value hidden"), "", rule(cw), "", label("REFERENCE"), lipgloss.NewStyle().Width(cw).Foreground(ink).Render(reference)}
 	}
-	if h < 14 {
+	if room < 14 {
 		lines = []string{text("SECRET DETAILS", ink, true), text(fit(safeLabel(name), cw), accent, true), label("Value hidden"), "", label("REFERENCE"), text(fit(reference, cw), ink, false)}
 	}
-	if h < 10 {
+	if room < 10 {
 		lines = []string{text("SECRET DETAILS", ink, true), text(fit(safeLabel(name), cw), accent, true), label("Value hidden"), text(fit(reference, cw), ink, false)}
 	}
+	lines = strings.Split(strings.Join(lines, "\n"), "\n")
+	lines = append(lines, m.descriptionLines(cw, h-2-len(lines))...)
 	return panel(w, h, false, strings.Join(lines, "\n"))
+}
+func (m workspace) descriptionLines(cw, room int) []string {
+	heading := []string{"", rule(cw), label("DESCRIPTION")}
+	if room < len(heading)+1 {
+		return nil
+	}
+	description := safeText(m.selectedDescription())
+	if description == "" {
+		return append(heading, fit(label("None. Edit the secret to add usage notes for agents."), cw))
+	}
+	body := strings.Split(lipgloss.NewStyle().Width(cw).Foreground(ink).Render(description), "\n")
+	if space := room - len(heading); len(body) > space {
+		body = append(body[:space-1], fit(label(fmt.Sprintf("… %d more lines · edit the secret to view all", len(body)-space+1)), cw))
+	}
+	return append(heading, body...)
+}
+func formWidth(w int) int { return min(96, w-4) }
+func formChrome(h int) int {
+	if h < 18 {
+		return 11
+	}
+	return 14
 }
 func (m workspace) formView(w, h int) string {
 	title, description := "New project", "Use a project name or an absolute directory path."
@@ -306,16 +350,20 @@ func (m workspace) formView(w, h int) string {
 		description = "Project: " + safeLabel(projectTitle(m.selector()))
 		nameLabel = "SECRET NAME"
 	}
-	pw := min(76, w-4)
+	pw := formWidth(w)
 	cw := pw - 6
+	gap := []string{""}
+	if m.hasDescription() && formChrome(h) < 14 {
+		gap = nil
+	}
 	lines := []string{text(title, ink, true), fit(label(description), cw), "", label(nameLabel)}
 	for i, input := range m.fields {
 		if i == 1 {
-			valueLabel := "SECRET VALUE"
+			valueLabel := "SECRET VALUE  ·  masked"
 			if m.form == "edit-secret" {
-				valueLabel = "REPLACEMENT VALUE"
+				valueLabel = "REPLACEMENT VALUE  ·  masked  ·  empty keeps the current value"
 			}
-			lines = append(lines, "", label(valueLabel+"  ·  masked"))
+			lines = append(append(lines, gap...), fit(label(valueLabel), cw))
 		}
 		input.Width = max(5, cw-4)
 		style := lipgloss.NewStyle().Background(raised).Foreground(ink).Padding(0, 1).Width(cw)
@@ -325,9 +373,14 @@ func (m workspace) formView(w, h int) string {
 			lines = append(lines, style.Render(input.View()))
 		}
 	}
-	lines = append(lines, "")
+	if m.hasDescription() {
+		lines = append(append(lines, gap...), fit(label("DESCRIPTION  ·  optional  ·  agents read it with secretenv describe"), cw), m.description.View())
+	}
+	lines = append(lines, gap...)
 	if m.formError != "" {
 		lines = append(lines, fit(text(m.formError, danger, false), cw))
+	} else if m.form == "edit-secret" {
+		lines = append(lines, fit(label("Existing values are never shown. Tab reaches the description."), cw))
 	} else if len(m.fields) > 1 {
 		lines = append(lines, fit(label("Empty value saves an empty secret. Existing values are never shown."), cw))
 	} else {
@@ -344,23 +397,34 @@ func (m workspace) confirmView(w, h int) string {
 	target := m.selector()
 	if m.confirmAction == "delete-secret" {
 		target = m.selectedSecret()
-	} else if m.confirmAction == "save" && len(m.fields) > 0 {
+	} else if (m.confirmAction == "save" || m.confirmAction == "close-form") && len(m.fields) > 0 {
 		target = m.fields[0].Value()
 	}
+	action, cancelLabel := "Delete", "Cancel"
+	color, buttonColor := danger, danger
+	title, note := "DELETE CONFIRMATION", "This change is saved immediately."
+	if m.confirmAction == "save" {
+		action, title = "Replace", "REPLACE CONFIRMATION"
+		color = amber
+	}
+	if m.confirmAction == "close-form" {
+		action, cancelLabel = "Save", "Discard"
+		color, buttonColor = amber, accent
+		title, note = "UNSAVED CHANGES", "Esc returns to the form."
+	}
+	if m.confirmAction == "quit" {
+		action, target = "Quit", ""
+		color = amber
+		title, note = "QUIT", "Press Ctrl+C again to quit now."
+	}
 	cancel := lipgloss.NewStyle().Padding(0, 2).Foreground(ink)
-	confirm := lipgloss.NewStyle().Padding(0, 2).Foreground(danger)
+	confirm := lipgloss.NewStyle().Padding(0, 2).Foreground(buttonColor)
 	if m.confirmYes {
-		confirm = confirm.Background(danger).Foreground(canvas).Bold(true)
+		confirm = confirm.Background(buttonColor).Foreground(canvas).Bold(true)
 	} else {
 		cancel = cancel.Background(raised).Bold(true)
 	}
-	action := "Delete"
-	color := danger
-	if m.confirmAction == "save" {
-		action = "Replace"
-		color = amber
-	}
-	content := text(strings.ToUpper(action)+" CONFIRMATION", color, true) + "\n\n" + lipgloss.NewStyle().Width(cw).Foreground(ink).Bold(true).Render(m.confirmation) + "\n" + fit(label(safeLabel(target)), cw) + "\n\n" + label("This change is saved immediately.") + "\n\n" + cancel.Render("Cancel") + "  " + confirm.Render(action)
+	content := text(title, color, true) + "\n\n" + lipgloss.NewStyle().Width(cw).Foreground(ink).Bold(true).Render(m.confirmation) + "\n" + fit(label(safeLabel(target)), cw) + "\n\n" + label(note) + "\n\n" + cancel.Render(cancelLabel) + "  " + confirm.Render(action)
 	card := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(color).Background(surface).Padding(1, 2).Width(pw - 2).Render(content)
 	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, restoreBackground(card, surface), lipgloss.WithWhitespaceBackground(canvas))
 }

@@ -13,10 +13,20 @@ secretenv list
 
 ```json
 [
-  {"project":"Global","scope":"global","secrets":["OPENAI_KEY","DATABASE_URL"],"references":["OPENAI_KEY","DATABASE_URL"]},
+  {"project":"Global","scope":"global","secrets":["OPENAI_KEY","DATABASE_URL"],"references":["OPENAI_KEY","DATABASE_URL"],"descriptions":["OPENAI_KEY"]},
   {"project":"my-app","scope":"project","secrets":["SAMPLE_SECRET"],"references":["my-app:SAMPLE_SECRET"]}
 ]
 ```
+
+### Descriptions
+
+A secret can carry a plain-text description: endpoints, auth format, examples and rules for using it. Edit it in the secret form; the wide layout shows it in the details pane. `list` names refs that have a description under `descriptions`. Print one with:
+
+```sh
+secretenv describe OPENAI_KEY
+```
+
+Descriptions are not secret and print as written, except that the secret's own value is replaced with `[REDACTED]` if it was pasted in by mistake. Refs without a description return an error.
 
 ### Inject as an env variable
 
@@ -64,7 +74,7 @@ prints `[REDACTED]`. Ordinary output streams through normally. Child exit codes 
 
 Filtering is an accidental-disclosure guard. It covers requested secrets on the standard output streams. Files, encoded/transformed values, direct terminal access, other channels, and inherited secrets not selected here can bypass it. Argument injection can expose values in process listings; prefer environment variables when a program supports them. This is not an isolation boundary against malicious code.
 
-`secretenv --help` is a short command reference with the same examples as the workspace. The [secretenv skill](../skills/secretenv/SKILL.md) gives agents the workflow. Agents use `list` and `exec`; never read the config or invoke the internal `_hook` command.
+`secretenv --help` is a short command reference with the same examples as the workspace. The [secretenv skill](../skills/secretenv/SKILL.md) gives agents the workflow. Agents use `list`, `describe` and `exec`; never read the config or invoke the internal `_hook` command.
 
 To install the skill for Codex from this clone or a release archive:
 
@@ -79,9 +89,9 @@ Use `$CODEX_HOME/skills` instead if you have configured a custom Codex home.
 
 The Vault tab has a project sidebar, compact secret list, and a reference inspector on wide terminals. Copyable examples sit below the panes and name the injected environment variable: `v` copies environment injection, `u` copies curl using the child environment, and `c` copies curl using argument substitution. Short terminals show a copy shortcut for the extra env curl example. The clipboard receives the complete command, even if a long line is shortened on screen.
 
-The footer shows available actions once, with labels specific to the active pane. `n` creates a **new project**; `a` creates a **new secret**. On the project pane, `e` renames the project; on the secret pane, it edits the secret. `d` deletes after confirmation. Global cannot be renamed or deleted, but its secrets can.
+The footer shows available actions once, with labels specific to the active pane. `n` creates a **new project**; `a` creates a **new secret**. On the project pane, `e` renames the project; on the secret pane, it edits the secret. The secret form has name, value and an optional multi-line description that accepts pasted text; `Tab` reaches it, Enter there adds a line, and clearing it removes the description. When editing, an empty value keeps the current value. Renaming or deleting a secret carries its description with it. `d` deletes after confirmation. Global cannot be renamed or deleted, but its secrets can.
 
-`Tab` switches panes; arrows or `j`/`k` move the selection; `/` searches secret names; `q` quits. In forms, `Ctrl+S` saves and `Esc` cancels. Existing values remain masked. Replacing a value requires confirmation.
+`Tab` switches panes; arrows or `j`/`k` move the selection; `/` searches secret names; `q` quits. `Ctrl+C` asks before quitting; press it again to quit at once. In forms, `Ctrl+S` saves and `Esc` asks to save or discard unsaved changes. Existing values remain masked. Replacing a value requires confirmation.
 
 Tabs `1`–`4` open Vault, Setup, AI access, and Help. The interface uses Bubble Tea and Lip Gloss and requires at least 64×24 cells. Startup, `menu`, and `edit` print agent-focused help unless both input and output are terminals with cursor support. Explicit `list` and `exec` commands still run normally in scripts and agent sessions.
 
@@ -97,6 +107,9 @@ OPENAI_KEY = "replace-in-the-editor"
 
 [projects."my-app".env]
 SAMPLE_SECRET = "replace-in-the-editor"
+
+[projects."my-app".descriptions]
+SAMPLE_SECRET = "POST /v1/items with Authorization: Bearer $SAMPLE_SECRET"
 
 [projects."/srv/code/another-app".env]
 API_TOKEN = "another-token"

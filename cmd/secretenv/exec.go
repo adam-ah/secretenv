@@ -6,29 +6,37 @@ import (
 	"strings"
 )
 
-func resolveSecret(cfg Config, reference string) (string, string, error) {
-	project, name := "", reference
+func lookupSecret(cfg Config, reference string) (Project, string, error) {
+	selector, name := "", reference
 	if separator := strings.LastIndex(reference, ":"); separator >= 0 {
-		project, name = reference[:separator], reference[separator+1:]
-		if project == "" {
-			return "", "", errors.New("project name cannot be empty in PROJECT:KEY")
+		selector, name = reference[:separator], reference[separator+1:]
+		if selector == "" {
+			return Project{}, "", errors.New("project name cannot be empty in PROJECT:KEY")
 		}
 	}
 	if !validShellName(name) {
-		return "", "", errors.New("invalid secret name")
+		return Project{}, "", errors.New("invalid secret name")
 	}
-	env := cfg.Global.Env
-	if project != "" {
-		match, err := selectProject(cfg, project)
+	project := cfg.Global
+	if selector != "" {
+		match, err := selectProject(cfg, selector)
 		if err != nil {
-			return "", "", err
+			return Project{}, "", err
 		}
-		env = match.Project.Env
+		project = match.Project
 	}
-	value, ok := env[name]
-	if !ok {
-		return "", "", errors.New("secret not found; use secretenv list to discover exact references")
+	if _, ok := project.Env[name]; !ok {
+		return Project{}, "", errors.New("secret not found; use secretenv list to discover exact references")
 	}
+	return project, name, nil
+}
+
+func resolveSecret(cfg Config, reference string) (string, string, error) {
+	project, name, err := lookupSecret(cfg, reference)
+	if err != nil {
+		return "", "", err
+	}
+	value := project.Env[name]
 	if strings.ContainsRune(value, 0) {
 		return "", "", errors.New("secret contains a NUL byte and cannot be used as an environment variable")
 	}

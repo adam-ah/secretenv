@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -22,6 +23,7 @@ type workspace struct {
 	noticeError                            bool
 	form                                   string
 	fields                                 []textinput.Model
+	description                            textarea.Model
 	fieldIndex                             int
 	originalName                           string
 	formError                              string
@@ -84,6 +86,9 @@ func (m workspace) selectedSecret() string {
 	}
 	return names[min(m.secretIndex, len(names)-1)]
 }
+func (m workspace) selectedDescription() string {
+	return scopedProject(m.cfg, m.selector()).Descriptions[m.selectedSecret()]
+}
 func (m *workspace) resetSecretSelection() { m.secretIndex = 0; m.search.SetValue("") }
 func (m *workspace) resizeGuide() {
 	m.guide.Width = max(20, m.width-10)
@@ -108,11 +113,20 @@ func (m workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = size.Width
 		m.height = size.Height
 		m.resizeGuide()
+		m.resizeDescription()
 		return m, nil
 	}
 	key, isKey := msg.(tea.KeyMsg)
 	if isKey && key.String() == "ctrl+c" {
-		return m, tea.Quit
+		if m.confirmAction == "quit" && m.confirmation != "" || m.width < 64 || m.height < 24 {
+			return m, tea.Quit
+		}
+		question := "Quit secretenv?"
+		if m.form != "" && m.formChanged() {
+			question = "Quit and discard unsaved changes?"
+		}
+		m.ask(question, "quit")
+		return m, nil
 	}
 	if m.confirmation != "" {
 		return m.updateConfirmation(msg)
@@ -245,6 +259,7 @@ func (m workspace) startForm(kind string) (tea.Model, tea.Cmd) {
 	m.fieldIndex = 0
 	m.fields = nil
 	m.notice = ""
+	m.originalName = ""
 	name := textinput.New()
 	name.Prompt = ""
 	name.Placeholder = "my-app"
@@ -274,29 +289,93 @@ func (m workspace) startForm(kind string) (tea.Model, tea.Cmd) {
 		value.TextStyle = lipgloss.NewStyle().Foreground(accent).Background(raised)
 		value.PlaceholderStyle = lipgloss.NewStyle().Foreground(muted).Background(raised)
 		m.fields = append(m.fields, value)
+		m.description = newDescriptionArea()
+		if kind == "edit-secret" {
+			m.description.SetValue(m.selectedDescription())
+		}
+		m.resizeDescription()
 	}
 	return m, m.fields[0].Focus()
 }
 
+func newDescriptionArea() textarea.Model {
+	focused := textarea.Style{
+		Base:        lipgloss.NewStyle().Background(raised),
+		CursorLine:  lipgloss.NewStyle().Foreground(ink).Background(raised),
+		EndOfBuffer: lipgloss.NewStyle().Foreground(raised).Background(raised),
+		Placeholder: lipgloss.NewStyle().Foreground(muted).Background(raised),
+		Prompt:      lipgloss.NewStyle().Foreground(accent).Background(raised),
+		Text:        lipgloss.NewStyle().Foreground(ink).Background(raised),
+	}
+	blurred := focused
+	blurred.Prompt = lipgloss.NewStyle().Foreground(raised).Background(raised)
+	area := textarea.New()
+	area.FocusedStyle, area.BlurredStyle = focused, blurred
+	area.Prompt = "▎ "
+	area.ShowLineNumbers = false
+	area.CharLimit = 0
+	area.MaxHeight = 0
+	area.Placeholder = "Endpoints, auth format, examples and rules for agents"
+	area.Blur()
+	return area
+}
+
+func (m workspace) hasDescription() bool { return m.form == "secret" || m.form == "edit-secret" }
+
+func (m *workspace) resizeDescription() {
+	if !m.hasDescription() {
+		return
+	}
+	w := m.width - 4
+	h := m.height - lipgloss.Height(m.header(w)) - lipgloss.Height(m.footer(w)) - 3
+	m.description.SetWidth(formWidth(w) - 6)
+	m.description.SetHeight(max(1, h-formChrome(h)))
+}
+
+func (m *workspace) focusField(index int) tea.Cmd {
+	if m.fieldIndex < len(m.fields) {
+		m.fields[m.fieldIndex].Blur()
+	} else {
+		m.description.Blur()
+	}
+	m.fieldIndex = index
+	if index < len(m.fields) {
+		return m.fields[index].Focus()
+	}
+	return m.description.Focus()
+}
+
 func (m workspace) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
+	inDescription := m.fieldIndex == len(m.fields)
+	fieldCount := len(m.fields)
+	if m.hasDescription() {
+		fieldCount++
+	}
 	if key, ok := msg.(tea.KeyMsg); ok {
 		switch key.String() {
 		case "esc":
+			if m.formChanged() {
+				m.ask("Save changes before closing?", "close-form")
+				m.confirmYes = true
+				return m, nil
+			}
 			m.closeForm()
 			return m, nil
 		case "tab", "shift+tab", "up", "down":
-			m.fields[m.fieldIndex].Blur()
-			if key.String() == "shift+tab" || key.String() == "up" {
-				m.fieldIndex = (m.fieldIndex + len(m.fields) - 1) % len(m.fields)
-			} else {
-				m.fieldIndex = (m.fieldIndex + 1) % len(m.fields)
+			if inDescription && (key.String() == "down" || key.String() == "up" && (m.description.Line() > 0 || m.description.LineInfo().RowOffset > 0)) {
+				break
 			}
-			return m, m.fields[m.fieldIndex].Focus()
+			step := 1
+			if key.String() == "shift+tab" || key.String() == "up" {
+				step = fieldCount - 1
+			}
+			return m, m.focusField((m.fieldIndex + step) % fieldCount)
 		case "enter":
+			if inDescription {
+				break
+			}
 			if m.fieldIndex < len(m.fields)-1 {
-				m.fields[m.fieldIndex].Blur()
-				m.fieldIndex++
-				return m, m.fields[m.fieldIndex].Focus()
+				return m, m.focusField(m.fieldIndex + 1)
 			}
 			return m.submitForm()
 		case "ctrl+s":
@@ -304,7 +383,11 @@ func (m workspace) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	var cmd tea.Cmd
-	m.fields[m.fieldIndex], cmd = m.fields[m.fieldIndex].Update(msg)
+	if inDescription {
+		m.description, cmd = m.description.Update(msg)
+	} else {
+		m.fields[m.fieldIndex], cmd = m.fields[m.fieldIndex].Update(msg)
+	}
 	return m, cmd
 }
 func (m workspace) submitForm() (tea.Model, tea.Cmd) {
@@ -328,7 +411,8 @@ func (m workspace) submitForm() (tea.Model, tea.Cmd) {
 			m.formError = "SECRETENV_ACTIVE_ names are reserved for shell hooks."
 			return m, nil
 		}
-		if _, exists := scopedProject(m.cfg, m.selector()).Env[name]; exists {
+		replacing := m.form == "secret" || name != m.originalName || m.fields[1].Value() != ""
+		if _, exists := scopedProject(m.cfg, m.selector()).Env[name]; exists && replacing {
 			m.ask("Replace the existing value for "+name+"?", "save")
 			return m, nil
 		}
@@ -336,26 +420,36 @@ func (m workspace) submitForm() (tea.Model, tea.Cmd) {
 	m.saveForm()
 	return m, nil
 }
+func (m workspace) formChanged() bool {
+	if m.fields[0].Value() != m.originalName || len(m.fields) > 1 && m.fields[1].Value() != "" {
+		return true
+	}
+	return m.hasDescription() && m.description.Value() != scopedProject(m.cfg, m.selector()).Descriptions[m.originalName]
+}
 func (m *workspace) closeForm() {
 	for i := range m.fields {
 		m.fields[i].SetValue("")
 	}
 	m.fields = nil
+	m.description = textarea.Model{}
 	m.form = ""
 	m.formError = ""
 	m.originalName = ""
 }
-func cloneConfig(cfg Config) Config {
-	copy := Config{Projects: map[string]Project{}, Global: Project{Env: map[string]string{}}}
-	for k, v := range cfg.Global.Env {
-		copy.Global.Env[k] = v
+func cloneProject(p Project) Project {
+	copy := Project{Env: map[string]string{}, Descriptions: map[string]string{}}
+	for k, v := range p.Env {
+		copy.Env[k] = v
 	}
+	for k, v := range p.Descriptions {
+		copy.Descriptions[k] = v
+	}
+	return copy
+}
+func cloneConfig(cfg Config) Config {
+	copy := Config{Projects: map[string]Project{}, Global: cloneProject(cfg.Global)}
 	for selector, project := range cfg.Projects {
-		env := map[string]string{}
-		for k, v := range project.Env {
-			env[k] = v
-		}
-		copy.Projects[selector] = Project{Env: env}
+		copy.Projects[selector] = cloneProject(project)
 	}
 	return copy
 }
@@ -381,10 +475,20 @@ func (m *workspace) saveForm() {
 		}
 	default:
 		p := scopedProject(cfg, m.selector())
-		if m.form == "edit-secret" && name != m.originalName {
+		value := m.fields[1].Value()
+		if m.form == "edit-secret" {
+			if value == "" {
+				value = p.Env[m.originalName]
+			}
 			delete(p.Env, m.originalName)
+			delete(p.Descriptions, m.originalName)
 		}
-		p.Env[name] = m.fields[1].Value()
+		p.Env[name] = value
+		if description := strings.TrimSpace(strings.ReplaceAll(m.description.Value(), "\r\n", "\n")); description != "" {
+			p.Descriptions[name] = description
+		} else {
+			delete(p.Descriptions, name)
+		}
 		setScopedProject(&cfg, m.selector(), p)
 	}
 	kind := m.form
@@ -423,6 +527,30 @@ func (m workspace) updateConfirmation(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	if m.confirmAction == "close-form" {
+		save := m.confirmYes
+		switch key.String() {
+		case "esc":
+			m.confirmation = ""
+			return m, nil
+		case "left", "right", "tab", "shift+tab":
+			m.confirmYes = !m.confirmYes
+			return m, nil
+		case "s", "y":
+			save = true
+		case "d", "n":
+			save = false
+		case "enter":
+		default:
+			return m, nil
+		}
+		m.confirmation = ""
+		if save {
+			return m.submitForm()
+		}
+		m.closeForm()
+		return m, nil
+	}
 	switch key.String() {
 	case "esc", "n":
 		m.confirmation = ""
@@ -443,6 +571,9 @@ func (m workspace) updateConfirmation(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m workspace) performConfirmed() (tea.Model, tea.Cmd) {
 	action := m.confirmAction
 	m.confirmation = ""
+	if action == "quit" {
+		return m, tea.Quit
+	}
 	if action == "save" {
 		m.saveForm()
 		return m, nil
@@ -458,7 +589,9 @@ func (m workspace) performConfirmed() (tea.Model, tea.Cmd) {
 			m.resetSecretSelection()
 		}
 	} else {
-		delete(scopedProject(cfg, m.selector()).Env, m.selectedSecret())
+		p := scopedProject(cfg, m.selector())
+		delete(p.Env, m.selectedSecret())
+		delete(p.Descriptions, m.selectedSecret())
 		if m.persist(cfg, "Secret deleted.") {
 			m.secretIndex = max(0, min(m.secretIndex, len(m.names())-1))
 		}

@@ -15,12 +15,14 @@ var helpText = `secretenv — store secrets, inject them into commands, and reda
   secretenv [menu|edit]                 Open editor; show help without a terminal
   secretenv list [--here|--project NAME]  List names and exact refs as JSON
   secretenv exec REF... -- PROGRAM [ARGS]   Inject secrets and run a program
+  secretenv describe REF                 Print a secret's description: usage notes for agents
   secretenv install [bash|zsh]           Show folder-based shell hook setup
   secretenv help|-h|--help               Show this help
 
 REF: KEY (Global) or PROJECT:KEY. Find refs: secretenv list --here
 --here: Global plus secrets matching folder names/paths in the current directory.
-Multiple secrets: exec REF REF -- PROGRAM. Agents: use list and exec only.
+list names refs that have a description under "descriptions"; read it before use.
+Multiple secrets: exec REF REF -- PROGRAM. Agents: use list, describe and exec only.
 
 ` + envExampleTitle + " · " + sampleExamples.envDescription() + "\n" +
 	sampleExamples.variableCommand() + "\n" +
@@ -33,7 +35,8 @@ type Config struct {
 }
 
 type Project struct {
-	Env map[string]string `toml:"env"`
+	Env          map[string]string `toml:"env"`
+	Descriptions map[string]string `toml:"descriptions,omitempty"`
 }
 
 type Match struct {
@@ -75,6 +78,8 @@ func run(args []string) error {
 		return listSecrets(args[1:])
 	case "exec":
 		return execSecrets(args[1:])
+	case "describe":
+		return describeSecret(args[1:])
 	case "_hook":
 		if len(args) != 1 {
 			return fmt.Errorf("internal shell hook takes no arguments")

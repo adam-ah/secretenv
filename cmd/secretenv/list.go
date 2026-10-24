@@ -27,19 +27,24 @@ func listSecrets(args []string) error {
 		return err
 	}
 	type entry struct {
-		Project    string   `json:"project"`
-		Scope      string   `json:"scope"`
-		Secrets    []string `json:"secrets"`
-		References []string `json:"references"`
+		Project      string   `json:"project"`
+		Scope        string   `json:"scope"`
+		Secrets      []string `json:"secrets"`
+		References   []string `json:"references"`
+		Descriptions []string `json:"descriptions,omitempty"`
 	}
 	makeEntry := func(selector string, project Project) entry {
 		names := secretNames(project)
 		references := make([]string, 0, len(names))
+		var described []string
 		for _, name := range names {
-			if selector == globalSelector {
-				references = append(references, name)
-			} else {
-				references = append(references, selector+":"+name)
+			reference := name
+			if selector != globalSelector {
+				reference = selector + ":" + name
+			}
+			references = append(references, reference)
+			if project.Descriptions[name] != "" {
+				described = append(described, reference)
 			}
 		}
 		scope := "project"
@@ -47,7 +52,7 @@ func listSecrets(args []string) error {
 			selector = "Global"
 			scope = "global"
 		}
-		return entry{Project: selector, Scope: scope, Secrets: names, References: references}
+		return entry{Project: selector, Scope: scope, Secrets: names, References: references, Descriptions: described}
 	}
 	entries := []entry{}
 	if *project == "" {
