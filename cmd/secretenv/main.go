@@ -19,10 +19,10 @@ var helpText = `secretenv — store secrets, inject them into commands, and reda
   secretenv install [bash|zsh]           Show folder-based shell hook setup
   secretenv help|-h|--help               Show this help
 
-REF: KEY (Global) or PROJECT:KEY. Find refs: secretenv list --here
---here: Global plus secrets matching folder names/paths in the current directory.
-list names refs that have a description under "descriptions"; read it before use.
-Multiple secrets: exec REF REF -- PROGRAM. Agents: use list, describe and exec only.
+AGENT WORKFLOW · use only these commands · REF is KEY (Global) or PROJECT:KEY
+1. secretenv list --here        Refs for Global and folders matching the current path
+2. secretenv describe REF       Read first when list shows REF under "descriptions"
+3. secretenv exec REF... -- PROGRAM [ARGS]
 
 ` + envExampleTitle + " · " + sampleExamples.envDescription() + "\n" +
 	sampleExamples.variableCommand() + "\n" +
