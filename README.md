@@ -57,7 +57,7 @@ secretenv exec my-app:SAMPLE_SECRET -- curl \
   https://api.example.com
 ```
 
-`KEY` selects Global; `PROJECT:KEY` selects a project. Both inject the child env variable `KEY`. Add multiple references before `--`. Use `{KEY}` to insert a value into an argument. Selected values are redacted from stdout and stderr.
+`KEY` selects Global; `PROJECT:KEY` selects a project. Both inject the child env variable `KEY`. Add multiple references before `--`. Use `{KEY}` to insert a value into an argument; `${KEY}` is left for a shell. Selected values are redacted from stdout and stderr.
 
 Each secret has an optional description in the editor for API endpoints, auth format and usage rules. `list` shows short descriptions inline; for a longer one it adds the command that prints it as `read_first`, for example `secretenv describe REF`.
 

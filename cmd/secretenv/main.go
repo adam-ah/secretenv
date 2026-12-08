@@ -27,7 +27,7 @@ AGENT WORKFLOW · use only these commands · REF is KEY (Global) or PROJECT:KEY
 ` + envExampleTitle + " · " + sampleExamples.envDescription() + "\n" +
 	sampleExamples.variableCommand() + "\n" +
 	envCurlExampleTitle + "\n" + sampleExamples.envCurlCommand() + "\n" +
-	curlExampleTitle + "\n" + sampleExamples.curlCommand() + "\n"
+	curlExampleTitle + " · {KEY} becomes the value; ${KEY} is left for a shell\n" + sampleExamples.curlCommand() + "\n"
 
 type Config struct {
 	Projects map[string]Project `toml:"projects"`

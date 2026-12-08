@@ -145,6 +145,13 @@ func TestArgumentInjectionIsNotRecursive(t *testing.T) {
 	}
 }
 
+func TestShellBraceExpansionIsNotSubstituted(t *testing.T) {
+	got := injectArguments([]string{"sh", "-c", `echo "${KEY}" {KEY} $KEY`}, map[string]string{"KEY": "value"})
+	if got[2] != `echo "${KEY}" value $KEY` {
+		t.Fatalf("shell expansion was rewritten: %q", got[2])
+	}
+}
+
 func TestExecStartErrorsDoNotExposeInjectedArguments(t *testing.T) {
 	value := "not-an-executable-private-fixture-76139"
 	testConfig(t, Config{Global: Project{Env: map[string]string{"TOKEN": value}}})

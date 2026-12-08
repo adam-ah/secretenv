@@ -30,21 +30,28 @@ func childEnvironment(parent []string, secrets map[string]string) []string {
 }
 
 func injectArguments(arguments []string, secrets map[string]string) []string {
-	replacements := []string{}
-	names := make([]string, 0, len(secrets))
-	for name := range secrets {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		replacements = append(replacements, "{"+name+"}", secrets[name])
-	}
-	replace := strings.NewReplacer(replacements...)
 	result := make([]string, len(arguments))
 	for i, arg := range arguments {
-		result[i] = replace.Replace(arg)
+		result[i] = substitutePlaceholders(arg, secrets)
 	}
 	return result
+}
+
+func substitutePlaceholders(arg string, secrets map[string]string) string {
+	var out strings.Builder
+	for i := 0; i < len(arg); i++ {
+		if arg[i] == '{' && (i == 0 || arg[i-1] != '$') {
+			if end := strings.IndexByte(arg[i+1:], '}'); end >= 0 {
+				if value, ok := secrets[arg[i+1:i+1+end]]; ok {
+					out.WriteString(value)
+					i += end + 1
+					continue
+				}
+			}
+		}
+		out.WriteByte(arg[i])
+	}
+	return out.String()
 }
 
 func executeSecretCommand(arguments []string, secrets map[string]string) error {

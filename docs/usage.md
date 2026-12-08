@@ -79,7 +79,7 @@ secretenv exec my-app:SAMPLE_SECRET -- curl \
   https://api.example.com
 ```
 
-All selected secrets are still available as environment variables, even if used in arguments. Only selected `{KEY}` placeholders are substituted, literally and without recursive expansion. This example executes curl directly. For shell syntax or `$KEY` expansion, explicitly launch a shell as shown in the env curl example.
+All selected secrets are still available as environment variables, even if used in arguments. Only selected `{KEY}` placeholders are substituted, literally and without recursive expansion. `${KEY}` is never substituted, so `sh -c '... ${KEY} ...'` expands the injected env variable as a shell normally would. This example executes curl directly. For shell syntax or `$KEY` expansion, explicitly launch a shell as shown in the env curl example.
 
 ## Output filtering
 
