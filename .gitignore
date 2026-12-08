@@ -1,2 +1,7 @@
 /bin/
 /dist/
+/agg-x86_64-unknown-linux-gnu
+/demo.cast
+/demo.gif
+/render.sh
+/main.go
