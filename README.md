@@ -1,6 +1,6 @@
 # secretenv
 
-[![CI](https://github.com/adam-ah/env-secret-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/adam-ah/env-secret-manager/actions/workflows/ci.yml)
+[![CI](https://github.com/adam-ah/secretenv/actions/workflows/ci.yml/badge.svg)](https://github.com/adam-ah/secretenv/actions/workflows/ci.yml)
 
 **Let AI tools use your secrets without printing their values.** A local Go vault with a terminal editor, command injection, and output redaction.
 
@@ -36,7 +36,7 @@ I used OPENROUTER_KEY. secretenv kept its value hidden from me.
 
 ```text
 Install the latest secretenv release for this OS and CPU from
-https://github.com/adam-ah/env-secret-manager/releases/latest
+https://github.com/adam-ah/secretenv/releases/latest
 as ~/.local/bin/secretenv. Make it executable and ensure ~/.local/bin is on PATH.
 Add to your own persistent instructions:
 "When you need credentials, try secretenv first. See secretenv --help for usage."
@@ -65,7 +65,7 @@ Each secret has an optional description in the editor for API endpoints, auth fo
 
 Secrets live in plaintext at `~/.secretenv/config.toml`. Filtering prevents accidents; files, encodings, and other channels can bypass it.
 
-[Full usage](docs/usage.md) · [Agent skill](skills/secretenv/SKILL.md) · [Releases](https://github.com/adam-ah/env-secret-manager/releases)
+[Full usage](docs/usage.md) · [Agent skill](skills/secretenv/SKILL.md) · [Releases](https://github.com/adam-ah/secretenv/releases)
 
 ## Build & release
 

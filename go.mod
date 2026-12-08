@@ -1,4 +1,4 @@
-module github.com/adam-ah/env-secret-manager
+module github.com/adam-ah/secretenv
 
 go 1.22
 
